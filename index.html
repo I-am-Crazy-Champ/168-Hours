@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>168-Hour Time Management Planner</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Subtle custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Prevent text selection while click-and-dragging on the calendar */
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* STRICT COLUMN CONTAINMENT: never allow any event pill or text to expand a column */
+    .cal-grid-row {
+      display: grid;
+      grid-template-columns: 76px repeat(7, minmax(0, 1fr));
+      width: 100%;
+    }
+
+    .cal-cell {
+      min-width: 0;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+
+    .event-pill {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: block;
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- =====================================================================
+       HEADER & 168-HOUR BUDGET BAR
+  ====================================================================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 space-y-3">
+      <!-- Top Row: Title, Season Toggle, Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+            168
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">
+              168-Hour Planner
+            </h1>
+            <p class="text-xs text-slate-500">Ali Abdaal's 6-Step Time Management System</p>
+          </div>
+        </div>
+
+        <!-- Season Horizon Toggle -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+          <button
+            id="btn-season-3"
+            onclick="setSeason(3)"
+            class="px-3 py-1.5 text-xs font-medium rounded-md transition-all"
+          >
+            3-Month Season (12 Wks)
+          </button>
+          <button
+            id="btn-season-6"
+            onclick="setSeason(6)"
+            class="px-3 py-1.5 text-xs font-medium rounded-md transition-all"
+          >
+            6-Month Season (24 Wks)
+          </button>
+        </div>
+
+        <!-- Utility Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            onclick="loadExampleWeek()"
+            class="px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors"
+            title="Load a sample week with 30-minute blocks"
+          >
+            Load Example Week
+          </button>
+          <button
+            onclick="exportJSON()"
+            class="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors"
+          >
+            Export JSON
+          </button>
+          <label
+            class="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+          >
+            Import JSON
+            <input type="file" id="import-file" accept=".json" class="hidden" onchange="importJSON(event)" />
+          </label>
+          <button
+            onclick="openClearModal()"
+            class="px-2.5 py-1.5 text-xs font-medium text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-lg transition-colors"
+          >
+            Clear Calendar
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom Row: 168-Hour Budget Inputs, Live Bar & Reality Check -->
+      <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center gap-4">
+        <!-- Baseline Inputs -->
+        <div class="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
+          <div class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <span class="text-slate-500 font-medium">Total:</span>
+            <span class="font-bold text-slate-900">168h</span>
+          </div>
+          <div class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <label for="input-sleep" class="text-slate-500 font-medium">Sleep:</label>
+            <input
+              id="input-sleep"
+              type="number"
+              min="0"
+              max="120"
+              step="0.5"
+              value="56"
+              onchange="updateBasics()"
+              class="w-12 text-center font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded px-1 py-0.5 focus:outline-none focus:ring-2 focus:ring-slate-900"
+            />
+            <span class="text-slate-400">h</span>
+          </div>
+          <div class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <label for="input-eating" class="text-slate-500 font-medium">Basics:</label>
+            <input
+              id="input-eating"
+              type="number"
+              min="0"
+              max="60"
+              step="0.5"
+              value="12"
+              onchange="updateBasics()"
+              class="w-12 text-center font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded px-1 py-0.5 focus:outline-none focus:ring-2 focus:ring-slate-900"
+            />
+            <span class="text-slate-400">h</span>
+          </div>
+          <div class="flex items-center gap-1.5 bg-slate-900 text-white px-2.5 py-1.5 rounded-lg">
+            <span class="text-slate-300 font-medium">Playable:</span>
+            <span id="stat-playable" class="font-bold">100h</span>
+          </div>
+        </div>
+
+        <!-- Live Segmented Budget Bar -->
+        <div class="flex-1 min-w-0 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between text-xs gap-2">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span class="flex items-center gap-1.5 text-slate-600">
+                <span class="w-2.5 h-2.5 rounded-sm bg-slate-400 inline-block"></span>
+                Fixed: <strong id="stat-fixed" class="text-slate-900">0h</strong>
+              </span>
+              <span class="flex items-center gap-1.5 text-slate-600">
+                <span class="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block"></span>
+                Aims Scheduled: <strong id="stat-goals" class="text-slate-900">0h</strong>
+              </span>
+              <span class="flex items-center gap-1.5 text-slate-600">
+                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block"></span>
+                Unallocated Free: <strong id="stat-free" class="text-slate-900">100h</strong>
+              </span>
+            </div>
+            <!-- Reality Check Badge -->
+            <div id="reality-check-badge" class="px-2.5 py-0.5 rounded-full text-xs font-medium border flex items-center gap-1.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden flex">
+            <div id="bar-fixed" class="bg-slate-400 h-full transition-all duration-300" style="width: 0%"></div>
+            <div id="bar-goals" class="bg-indigo-500 h-full transition-all duration-300" style="width: 0%"></div>
+            <div id="bar-free" class="bg-emerald-400/70 h-full transition-all duration-300" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       INTERACTIVE 6-STEP GUIDED PROGRESS BAR
+  ====================================================================== -->
+  <section class="bg-white border-b border-slate-200">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-2.5">
+      <div id="steps-container" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
+        <!-- Rendered by JS -->
+      </div>
+      <div class="mt-2 flex items-center gap-2 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 text-xs text-slate-700">
+        <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-900 text-white font-semibold text-[11px] shrink-0" id="step-prompt-num">1</span>
+        <p id="step-prompt-text" class="font-medium"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       MAIN SIDE-BY-SIDE WORKSPACE
+  ====================================================================== -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- ===================================================================
+         LEFT SIDEBAR: BRUSHES, SEASONAL AIMS, PARKED, FOCUS TIMER
+    ==================================================================== -->
+    <aside class="lg:col-span-4 xl:col-span-3 space-y-5">
+
+      <!-- 1. PAINT BRUSH SELECTOR -->
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Paint Brush Selector</h2>
+          <button
+            id="btn-eraser"
+            onclick="selectBrush('eraser', 'eraser')"
+            class="px-2.5 py-1 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5"
+          >
+            <span>🧹</span> Eraser
+          </button>
+        </div>
+
+        <!-- Fixed Commitments Brushes -->
+        <div>
+          <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Fixed Commitments</p>
+          <div id="fixed-brushes-list" class="flex flex-wrap gap-1.5">
+            <!-- Rendered by JS -->
+          </div>
+          <!-- Add Custom Commitment -->
+          <form onsubmit="addCustomCommitment(event)" class="mt-2 flex gap-1.5">
+            <input
+              id="input-custom-commitment"
+              type="text"
+              placeholder="+ Custom commitment..."
+              class="flex-1 text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 focus:bg-white"
+            />
+            <button
+              type="submit"
+              class="px-2.5 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+            >
+              Add
+            </button>
+          </form>
+        </div>
+
+        <!-- Active Brush Indicator -->
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs gap-2">
+          <span class="text-slate-500 shrink-0">Active Brush:</span>
+          <span id="active-brush-label" class="font-semibold text-slate-900 flex items-center gap-1.5 truncate">
+            <!-- Rendered by JS -->
+          </span>
+        </div>
+      </div>
+
+      <!-- 2. SEASONAL AIMS (ACTIVE QUESTS) -->
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Seasonal Aims</h2>
+            <p class="text-[11px] text-slate-400" id="season-subtitle">Active Quests (3-Month Horizon)</p>
+          </div>
+          <button
+            onclick="toggleAddAimForm()"
+            id="btn-toggle-aim-form"
+            class="px-2.5 py-1 text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 rounded-lg transition-colors"
+          >
+            + New Aim
+          </button>
+        </div>
+
+        <!-- Add New Aim Form -->
+        <form id="add-aim-form" onsubmit="addAim(event)" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">Aim Title</label>
+            <input
+              id="aim-title"
+              type="text"
+              required
+              placeholder="e.g., Achieve 500 subscribers on YouTube"
+              class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Target Hrs / Wk</label>
+              <input
+                id="aim-hours"
+                type="number"
+                min="0.5"
+                max="80"
+                step="0.5"
+                value="10"
+                required
+                class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">Color</label>
+              <div id="aim-color-picker" class="flex items-center gap-1.5 pt-1">
+                <!-- Swatches rendered by JS -->
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 mb-1">#1 Bottleneck / Next Chess Move</label>
+            <input
+              id="aim-bottleneck"
+              type="text"
+              placeholder="e.g., Scripting takes too long -> use template"
+              class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+            />
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onclick="toggleAddAimForm()"
+              class="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="px-3 py-1 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800"
+            >
+              Save Aim
+            </button>
+          </div>
+        </form>
+
+        <!-- Active Aims List -->
+        <div id="active-aims-list" class="space-y-2.5">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- 3. PARKED / "NOT THIS SEASON" (STEP 4) -->
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Not This Season (Parked)</h2>
+          <span id="parked-count" class="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">0</span>
+        </div>
+        <div id="parked-aims-list" class="space-y-1.5">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- 4. BUILT-IN FOCUS TIMER (STEP 6) -->
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Focus Timer (Step 6)</h2>
+          <span class="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+            Sessions: <strong id="timer-sessions-count">0</strong>
+          </span>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-medium text-slate-500 mb-1">Focusing on:</label>
+          <select
+            id="timer-aim-select"
+            class="w-full text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+          >
+            <!-- Populated by JS -->
+          </select>
+        </div>
+
+        <!-- Duration Presets -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="setTimerPreset(25)" class="flex-1 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors">25m</button>
+          <button onclick="setTimerPreset(50)" class="flex-1 py-1 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors">50m</button>
+          <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5">
+            <input
+              id="timer-custom-min"
+              type="number"
+              min="1"
+              max="240"
+              placeholder="Custom"
+              onchange="setCustomTimer()"
+              class="w-14 text-xs text-center bg-transparent focus:outline-none"
+            />
+            <span class="text-[10px] text-slate-400">m</span>
+          </div>
+        </div>
+
+        <!-- Countdown Display -->
+        <div class="bg-slate-900 text-white rounded-xl py-4 text-center">
+          <div id="timer-display" class="text-3xl font-bold tracking-tight font-mono">25:00</div>
+          <div id="timer-status" class="text-[11px] text-slate-400 mt-1">Ready to execute</div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex items-center gap-2">
+          <button
+            id="btn-timer-toggle"
+            onclick="toggleTimer()"
+            class="flex-1 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors"
+          >
+            Start Focus
+          </button>
+          <button
+            onclick="resetTimer()"
+            class="px-3 py-2 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- ===================================================================
+         MAIN AREA: QUICK-ADD BAR + 30-MINUTE WEEKLY CALENDAR
+    ==================================================================== -->
+    <section class="lg:col-span-8 xl:col-span-9 space-y-3 min-w-0">
+
+      <!-- Quick-Add Bar & "+ Add Time Block" Trigger -->
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <span class="text-base">🗓️</span>
+          <span>
+            <strong class="text-slate-900">30-Min Grid:</strong> Click & drag vertically to paint, or schedule exact blocks (e.g., 6:30 AM – 7:30 AM).
+          </span>
+        </div>
+        <button
+          onclick="openTimeBlockModal()"
+          class="px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition-colors flex items-center gap-1.5 shrink-0"
+        >
+          <span>+</span> Add Time Block
+        </button>
+      </div>
+
+      <!-- Calendar Card -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <div class="min-w-[700px] no-select" id="calendar-wrapper">
+            <!-- Header Row (Days) -->
+            <div class="cal-grid-row border-b border-slate-200 bg-slate-50/90 sticky top-0 z-10">
+              <div class="cal-cell p-2.5 text-[11px] font-semibold text-slate-400 text-center border-r border-slate-200">
+                Time
+              </div>
+              <div class="cal-cell p-2.5 text-xs font-bold text-slate-700 text-center border-r border-slate-200">Mon</div>
+              <div class="cal-cell p-2.5 text-xs font-bold text-slate-700 text-center border-r border-slate-200">Tue</div>
+              <div class="cal-cell p-2.5 text-xs font-bold text-slate-700 text-center border-r border-slate-200">Wed</div>
+              <div class="cal-cell p-2.5 text-xs font-bold text-slate-700 text-center border-r border-slate-200">Thu</div>
+              <div class="cal-cell p-2.5 text-xs font-bold text-slate-700 text-center border-r border-slate-200">Fri</div>
+              <div class="cal-cell p-2.5 text-xs font-bold text-slate-700 text-center border-r border-slate-200">Sat</div>
+              <div class="cal-cell p-2.5 text-xs font-bold text-slate-700 text-center">Sun</div>
+            </div>
+
+            <!-- 30-Minute Time Slots Grid (6:00 AM to 10:30 PM -> 34 rows) -->
+            <div id="calendar-grid">
+              <!-- Rendered by JS -->
+            </div>
+
+            <!-- Daily Totals Footer Row -->
+            <div class="cal-grid-row border-t border-slate-200 bg-slate-50/90">
+              <div class="cal-cell p-2 text-[11px] font-bold text-slate-500 text-center border-r border-slate-200">
+                Total
+              </div>
+              <div id="day-total-0" class="cal-cell p-2 text-xs font-semibold text-slate-700 text-center border-r border-slate-200">0h</div>
+              <div id="day-total-1" class="cal-cell p-2 text-xs font-semibold text-slate-700 text-center border-r border-slate-200">0h</div>
+              <div id="day-total-2" class="cal-cell p-2 text-xs font-semibold text-slate-700 text-center border-r border-slate-200">0h</div>
+              <div id="day-total-3" class="cal-cell p-2 text-xs font-semibold text-slate-700 text-center border-r border-slate-200">0h</div>
+              <div id="day-total-4" class="cal-cell p-2 text-xs font-semibold text-slate-700 text-center border-r border-slate-200">0h</div>
+              <div id="day-total-5" class="cal-cell p-2 text-xs font-semibold text-slate-700 text-center border-r border-slate-200">0h</div>
+              <div id="day-total-6" class="cal-cell p-2 text-xs font-semibold text-slate-700 text-center">0h</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Course Correction Footer Note -->
+      <div class="bg-amber-50/80 border border-amber-200/80 rounded-xl px-4 py-2.5 flex items-center gap-2 text-xs text-amber-900">
+        <span class="text-base">🧭</span>
+        <span>
+          <strong>80% Rule:</strong> Plans never survive reality intact. Adjust your blocks without guilt—consistency beats perfection.
+        </span>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       MODAL: + ADD TIME BLOCK (EXACT 30-MIN SCHEDULER)
+  ====================================================================== -->
+  <div id="timeblock-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-50 hidden items-center justify-center p-4">
+    <form onsubmit="submitTimeBlock(event)" class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Add Exact Time Block</h3>
+        <button type="button" onclick="closeTimeBlockModal()" class="text-slate-400 hover:text-slate-600 text-sm font-bold px-1">✕</button>
+      </div>
+
+      <!-- Activity / Aim Select -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Activity or Seasonal Aim</label>
+        <select
+          id="tb-activity"
+          required
+          class="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+        >
+          <!-- Populated by JS -->
+        </select>
+      </div>
+
+      <!-- Days Multi-Select -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="block text-xs font-semibold text-slate-700">Days</label>
+          <div class="flex gap-2 text-[11px]">
+            <button type="button" onclick="selectDayPreset('weekdays')" class="text-indigo-600 hover:underline font-medium">Mon–Fri</button>
+            <button type="button" onclick="selectDayPreset('weekend')" class="text-indigo-600 hover:underline font-medium">Sat–Sun</button>
+            <button type="button" onclick="selectDayPreset('all')" class="text-indigo-600 hover:underline font-medium">All</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5" id="tb-days-container">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- Start & End Time Dropdowns (30-min steps) -->
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Start Time</label>
+          <select
+            id="tb-start"
+            onchange="syncEndTimeOptions()"
+            class="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+          >
+            <!-- Populated by JS -->
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">End Time</label>
+          <select
+            id="tb-end"
+            class="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+          >
+            <!-- Populated by JS -->
+          </select>
+        </div>
+      </div>
+
+      <p id="tb-error" class="hidden text-xs text-rose-600 font-medium"></p>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button
+          type="button"
+          onclick="closeTimeBlockModal()"
+          class="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
+        >
+          Schedule Block
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- =====================================================================
+       MODAL: CLEAR CALENDAR CONFIRMATION
+  ====================================================================== -->
+  <div id="clear-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-50 hidden items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+      <div>
+        <h3 class="text-base font-bold text-slate-900">Clear Weekly Calendar?</h3>
+        <p class="text-xs text-slate-600 mt-1">
+          This will clear all scheduled 30-minute blocks on your calendar. Your Seasonal Aims and baseline settings will remain intact.
+        </p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button
+          onclick="closeClearModal()"
+          class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onclick="confirmClearWeek()"
+          class="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors"
+        >
+          Clear Calendar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg transition-all">
+    <span id="toast-msg"></span>
+  </div>
+
+  <!-- =====================================================================
+       APPLICATION LOGIC
+  ====================================================================== -->
+  <script>
+    // -----------------------------------------------------------------------
+    // CONSTANTS & CONFIGURATION
+    // -----------------------------------------------------------------------
+    const STORAGE_KEY = 'planner_168_v2';
+    const START_HOUR = 6;     // 6:00 AM
+    const TOTAL_SLOTS = 34;   // 6:00 AM to 10:30 PM (34 half-hour slots ending at 11:00 PM)
+    const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    const STEPS = [
+      {
+        num: 1,
+        title: 'Time Audit',
+        prompt: 'Paint your Fixed Commitments (Work, Workout, Commute, Family) onto the 30-minute grid to see how many true hours remain.',
+      },
+      {
+        num: 2,
+        title: 'Seasonal Aims',
+        prompt: 'Define 1–3 high-impact Seasonal Aims for your 3 or 6-month horizon and assign a realistic weekly target hour budget.',
+      },
+      {
+        num: 3,
+        title: 'Schedule Aims',
+        prompt: 'Paint your Seasonal Aims directly onto the calendar or use "+ Add Time Block" for exact windows like 6:30 AM – 7:30 AM.',
+      },
+      {
+        num: 4,
+        title: 'Ruthlessly Cut',
+        prompt: 'Check the Reality Check banner—if your target hours exceed available Free Time, click "Cut / Park" on non-priorities.',
+      },
+      {
+        num: 5,
+        title: 'Daily Visibility',
+        prompt: 'Review your weekly grid each morning so your scheduled blocks act as a visual contract for where your attention goes.',
+      },
+      {
+        num: 6,
+        title: 'Bottleneck & Focus',
+        prompt: 'Write down the #1 Bottleneck for each active aim, pick it in the Focus Timer, and execute!',
+      },
+    ];
+
+    const AIM_COLORS = [
+      { name: 'Indigo', bg: 'bg-indigo-500', softBg: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700' },
+      { name: 'Emerald', bg: 'bg-emerald-500', softBg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700' },
+      { name: 'Amber', bg: 'bg-amber-500', softBg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700' },
+      { name: 'Rose', bg: 'bg-rose-500', softBg: 'bg-rose-50', border: 'border-rose-200', text: 'text-rose-700' },
+      { name: 'Violet', bg: 'bg-violet-500', softBg: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700' },
+      { name: 'Sky', bg: 'bg-sky-500', softBg: 'bg-sky-50', border: 'border-sky-200', text: 'text-sky-700' },
+    ];
+
+    const DEFAULT_COMMITMENTS = [
+      { id: 'work', name: 'Work', icon: '💼', isDefault: true },
+      { id: 'workout', name: 'Workout', icon: '🏋️', isDefault: true },
+      { id: 'commute', name: 'Commute', icon: '🚗', isDefault: true },
+      { id: 'family', name: 'Family/Friends', icon: '🤝', isDefault: true },
+    ];
+
+    // -----------------------------------------------------------------------
+    // STATE MANAGEMENT
+    // -----------------------------------------------------------------------
+    let state = {
+      sleepHours: 56,
+      eatingHours: 12,
+      seasonMonths: 3,
+      activeStep: 1,
+      commitments: [...DEFAULT_COMMITMENTS],
+      aims: [],       // { id, title, colorIndex, targetHours, bottleneck, parked }
+      calendar: {},   // key: "day-slot" (day 0..6, slot 0..33), value: { type: 'fixed'|'aim', id }
+      focusSessions: 0,
+    };
+
+    // UI transient state
+    let activeBrush = { type: 'fixed', id: 'work' };
+    let selectedAimColorIndex = 0;
+    let isDragging = false;
+    let dragMode = 'paint'; // 'paint' | 'erase'
+
+    // Focus timer state
+    let timerDurationSec = 25 * 60;
+    let timerRemainingSec = 25 * 60;
+    let timerInterval = null;
+    let isTimerRunning = false;
+
+    // -----------------------------------------------------------------------
+    // PERSISTENCE
+    // -----------------------------------------------------------------------
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = {
+            ...state,
+            ...parsed,
+            commitments: Array.isArray(parsed.commitments) && parsed.commitments.length > 0
+              ? parsed.commitments
+              : [...DEFAULT_COMMITMENTS],
+            aims: Array.isArray(parsed.aims) ? parsed.aims : [],
+            calendar: parsed.calendar && typeof parsed.calendar === 'object' ? parsed.calendar : {},
+          };
+        }
+      } catch (err) {
+        console.error('Failed to load state:', err);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Failed to save state:', err);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // TIME FORMATTING HELPERS (30-MINUTE SLOTS)
+    // -----------------------------------------------------------------------
+    // slot 0 = 6:00 AM, slot 1 = 6:30 AM, ..., slot 34 = 11:00 PM
+    function formatSlotTime(slot, compactHalf = false) {
+      const totalMinutes = START_HOUR * 60 + slot * 30;
+      const h24 = Math.floor(totalMinutes / 60);
+      const mins = totalMinutes % 60;
+      const period = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      const minStr = mins === 0 ? '00' : '30';
+      if (compactHalf && mins === 30) {
+        return `${h12}:30`;
+      }
+      return `${h12}:${minStr} ${period}`;
+    }
+
+    function formatHours(val) {
+      const rounded = Math.round(val * 10) / 10;
+      return `${rounded}h`;
+    }
+
+    // -----------------------------------------------------------------------
+    // RENDERING
+    // -----------------------------------------------------------------------
+    function renderAll() {
+      renderHeaderAndBudget();
+      renderSteps();
+      renderBrushes();
+      renderAims();
+      renderCalendar();
+      renderTimerAimSelect();
+      document.getElementById('timer-sessions-count').textContent = state.focusSessions;
+    }
+
+    function renderHeaderAndBudget() {
+      document.getElementById('input-sleep').value = state.sleepHours;
+      document.getElementById('input-eating').value = state.eatingHours;
+
+      const btn3 = document.getElementById('btn-season-3');
+      const btn6 = document.getElementById('btn-season-6');
+      if (state.seasonMonths === 3) {
+        btn3.className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition-all';
+        btn6.className = 'px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition-all';
+        document.getElementById('season-subtitle').textContent = 'Active Quests (3-Month / 12-Week Horizon)';
+      } else {
+        btn6.className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition-all';
+        btn3.className = 'px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition-all';
+        document.getElementById('season-subtitle').textContent = 'Active Quests (6-Month / 24-Week Horizon)';
+      }
+
+      // Each calendar slot = 0.5 hours
+      const playable = Math.max(0, 168 - state.sleepHours - state.eatingHours);
+      let fixedSlots = 0;
+      let goalSlots = 0;
+
+      Object.values(state.calendar).forEach((entry) => {
+        if (entry.type === 'fixed') fixedSlots++;
+        else if (entry.type === 'aim') goalSlots++;
+      });
+
+      const fixedHours = fixedSlots * 0.5;
+      const goalsHours = goalSlots * 0.5;
+      const freeBuffer = Math.max(0, playable - fixedHours - goalsHours);
+      const availableForGoals = Math.max(0, playable - fixedHours);
+
+      const totalTargetGoalHours = state.aims
+        .filter((a) => !a.parked)
+        .reduce((sum, a) => sum + (Number(a.targetHours) || 0), 0);
+
+      document.getElementById('stat-playable').textContent = formatHours(playable);
+      document.getElementById('stat-fixed').textContent = formatHours(fixedHours);
+      document.getElementById('stat-goals').textContent = formatHours(goalsHours);
+      document.getElementById('stat-free').textContent = formatHours(freeBuffer);
+
+      const denom = playable > 0 ? playable : 1;
+      const fixedPct = Math.min(100, (fixedHours / denom) * 100);
+      const goalsPct = Math.min(100 - fixedPct, (goalsHours / denom) * 100);
+      const freePct = Math.max(0, 100 - fixedPct - goalsPct);
+
+      document.getElementById('bar-fixed').style.width = `${fixedPct}%`;
+      document.getElementById('bar-goals').style.width = `${goalsPct}%`;
+      document.getElementById('bar-free').style.width = `${freePct}%`;
+
+      // Reality Check Banner
+      const badge = document.getElementById('reality-check-badge');
+      if (totalTargetGoalHours > availableForGoals) {
+        const deficit = totalTargetGoalHours - availableForGoals;
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1.5';
+        badge.innerHTML = `<span>⚠️</span> Overcommitted by ${formatHours(deficit)} — Ruthlessly cut goals!`;
+      } else if (totalTargetGoalHours === 0) {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1.5';
+        badge.innerHTML = `<span>✨</span> Add Seasonal Aims to check capacity`;
+      } else {
+        const surplus = availableForGoals - totalTargetGoalHours;
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5';
+        badge.innerHTML = `<span>✅</span> Realistic Plan (${formatHours(surplus)} buffer remaining)`;
+      }
+    }
+
+    function renderSteps() {
+      const container = document.getElementById('steps-container');
+      container.innerHTML = STEPS.map((step) => {
+        const isActive = state.activeStep === step.num;
+        return `
+          <button
+            onclick="setStep(${step.num})"
+            class="text-left px-2.5 py-1.5 rounded-lg border transition-all flex items-center gap-2 ${
+              isActive
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+            }"
+          >
+            <span class="w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+              isActive ? 'bg-white text-slate-900' : 'bg-slate-100 text-slate-600'
+            }">${step.num}</span>
+            <span class="text-[11px] font-semibold truncate">${step.title}</span>
+          </button>
+        `;
+      }).join('');
+
+      const current = STEPS.find((s) => s.num === state.activeStep) || STEPS[0];
+      document.getElementById('step-prompt-num').textContent = current.num;
+      document.getElementById('step-prompt-text').textContent = current.prompt;
+    }
+
+    function renderBrushes() {
+      const fixedList = document.getElementById('fixed-brushes-list');
+      fixedList.innerHTML = state.commitments.map((c) => {
+        const isSelected = activeBrush.type === 'fixed' && activeBrush.id === c.id;
+        return `
+          <div class="inline-flex items-center rounded-lg border transition-all ${
+            isSelected
+              ? 'bg-slate-800 text-white border-slate-800 shadow-sm ring-2 ring-slate-300'
+              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+          }">
+            <button
+              onclick="selectBrush('fixed', '${c.id}')"
+              class="px-2.5 py-1.5 text-xs font-medium flex items-center gap-1.5"
+            >
+              <span>${c.icon || '📌'}</span>
+              <span>${escapeHtml(c.name)}</span>
+            </button>
+            ${
+              !c.isDefault
+                ? `<button onclick="deleteCommitment('${c.id}')" class="pr-2 pl-0.5 text-[10px] opacity-60 hover:opacity-100" title="Remove commitment">✕</button>`
+                : ''
+            }
+          </div>
+        `;
+      }).join('');
+
+      const eraserBtn = document.getElementById('btn-eraser');
+      if (activeBrush.type === 'eraser') {
+        eraserBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg border bg-rose-600 text-white border-rose-600 shadow-sm flex items-center gap-1.5';
+      } else {
+        eraserBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-lg border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 flex items-center gap-1.5';
+      }
+
+      const labelEl = document.getElementById('active-brush-label');
+      if (activeBrush.type === 'eraser') {
+        labelEl.innerHTML = `<span class="text-rose-600">🧹 Eraser</span>`;
+      } else if (activeBrush.type === 'fixed') {
+        const comm = state.commitments.find((c) => c.id === activeBrush.id);
+        labelEl.innerHTML = `<span class="w-2.5 h-2.5 rounded-sm bg-slate-400 inline-block shrink-0"></span> <span class="truncate">${escapeHtml(comm ? comm.name : 'Fixed')}</span>`;
+      } else if (activeBrush.type === 'aim') {
+        const aim = state.aims.find((a) => a.id === activeBrush.id);
+        if (aim) {
+          const color = AIM_COLORS[aim.colorIndex % AIM_COLORS.length];
+          labelEl.innerHTML = `<span class="w-2.5 h-2.5 rounded-full ${color.bg} inline-block shrink-0"></span> <span class="truncate">${escapeHtml(aim.title)}</span>`;
+        } else {
+          labelEl.innerHTML = `None`;
+        }
+      }
+    }
+
+    function renderAims() {
+      const picker = document.getElementById('aim-color-picker');
+      picker.innerHTML = AIM_COLORS.map((c, idx) => `
+        <button
+          type="button"
+          onclick="selectAimColor(${idx})"
+          class="w-5 h-5 rounded-full ${c.bg} transition-transform ${
+            selectedAimColorIndex === idx ? 'ring-2 ring-offset-2 ring-slate-900 scale-110' : 'opacity-75 hover:opacity-100'
+          }"
+          title="${c.name}"
+        ></button>
+      `).join('');
+
+      // Count scheduled hours (0.5h per slot)
+      const scheduledMap = {};
+      Object.values(state.calendar).forEach((entry) => {
+        if (entry.type === 'aim') {
+          scheduledMap[entry.id] = (scheduledMap[entry.id] || 0) + 0.5;
+        }
+      });
+
+      const activeAims = state.aims.filter((a) => !a.parked);
+      const parkedAims = state.aims.filter((a) => a.parked);
+
+      const activeContainer = document.getElementById('active-aims-list');
+      if (activeAims.length === 0) {
+        activeContainer.innerHTML = `
+          <div class="text-center py-5 px-3 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs text-slate-500">
+            No active aims yet. Click <strong>+ New Aim</strong> to define your quests for this season.
+          </div>
+        `;
+      } else {
+        activeContainer.innerHTML = activeAims.map((aim) => {
+          const color = AIM_COLORS[aim.colorIndex % AIM_COLORS.length];
+          const scheduled = scheduledMap[aim.id] || 0;
+          const target = Number(aim.targetHours) || 0.5;
+          const pct = Math.min(100, Math.round((scheduled / target) * 100));
+          const isPainting = activeBrush.type === 'aim' && activeBrush.id === aim.id;
+
+          return `
+            <div class="border rounded-xl p-3 space-y-2.5 transition-all ${
+              isPainting ? 'border-slate-900 ring-1 ring-slate-900 bg-slate-50/50' : 'border-slate-200 bg-white'
+            }">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-3 h-3 rounded-full ${color.bg} shrink-0"></span>
+                  <h3 class="text-xs font-bold text-slate-900 truncate" title="${escapeHtml(aim.title)}">${escapeHtml(aim.title)}</h3>
+                </div>
+                <span class="text-[11px] font-semibold shrink-0 ${scheduled >= target ? 'text-emerald-600' : 'text-slate-600'}">
+                  ${formatHours(scheduled)} / ${formatHours(target)}
+                </span>
+              </div>
+
+              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="${color.bg} h-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">#1 Bottleneck / Next Chess Move</label>
+                <input
+                  type="text"
+                  value="${escapeHtml(aim.bottleneck || '')}"
+                  placeholder="What is the highest-leverage move?"
+                  onchange="updateAimBottleneck('${aim.id}', this.value)"
+                  class="w-full text-[11px] px-2 py-1 bg-slate-50 border border-slate-200/80 rounded-md text-slate-700 focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <button
+                  onclick="selectBrush('aim', '${aim.id}')"
+                  class="flex-1 py-1.5 text-[11px] font-semibold rounded-lg border transition-all ${
+                    isPainting
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : `${color.softBg} ${color.text} ${color.border} hover:opacity-90`
+                  }"
+                >
+                  ${isPainting ? '🖌️ Painting on Grid' : '🖌️ Paint on Grid'}
+                </button>
+                <button
+                  onclick="parkAim('${aim.id}')"
+                  class="px-2.5 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-colors"
+                  title="Ruthlessly cut this aim for this season"
+                >
+                  Cut / Park
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('parked-count').textContent = parkedAims.length;
+      const parkedContainer = document.getElementById('parked-aims-list');
+      if (parkedAims.length === 0) {
+        parkedContainer.innerHTML = `<p class="text-[11px] text-slate-400 italic">No parked aims. Use "Cut / Park" if you're overcommitted.</p>`;
+      } else {
+        parkedContainer.innerHTML = parkedAims.map((aim) => `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200/80 rounded-lg">
+            <span class="text-xs text-slate-400 line-through truncate" title="${escapeHtml(aim.title)}">${escapeHtml(aim.title)} (${formatHours(aim.targetHours)})</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                onclick="restoreAim('${aim.id}')"
+                class="px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-200 rounded transition-colors"
+              >
+                Restore
+              </button>
+              <button
+                onclick="deleteAimPermanently('${aim.id}')"
+                class="px-1.5 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-100 rounded transition-colors"
+                title="Delete permanently"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderCalendar() {
+      const grid = document.getElementById('calendar-grid');
+      const daySlots = [0, 0, 0, 0, 0, 0, 0];
+      let html = '';
+
+      for (let slot = 0; slot < TOTAL_SLOTS; slot++) {
+        const isHalfHour = slot % 2 === 1;
+        const timeLabel = formatSlotTime(slot, true);
+        const startFull = formatSlotTime(slot, false);
+        const endFull = formatSlotTime(slot + 1, false);
+
+        // Solid border on the hour, lighter dashed border on the half-hour
+        const rowBorderClass = slot === 0
+          ? ''
+          : isHalfHour
+            ? 'border-t border-dashed border-slate-200/80'
+            : 'border-t border-slate-200';
+
+        html += `<div class="cal-grid-row ${rowBorderClass}">`;
+
+        // Time Label Column
+        html += `
+          <div class="cal-cell h-7 px-1.5 flex items-center justify-end border-r border-slate-200 bg-slate-50/50 ${
+            isHalfHour ? 'text-[10px] text-slate-400 font-normal' : 'text-[11px] text-slate-600 font-semibold'
+          }">
+            ${timeLabel}
+          </div>
+        `;
+
+        // 7 Day Columns
+        for (let day = 0; day < 7; day++) {
+          const key = `${day}-${slot}`;
+          const entry = state.calendar[key];
+          let cellContent = '';
+          let cellClass = 'bg-white hover:bg-slate-50';
+
+          if (entry) {
+            daySlots[day]++;
+            if (entry.type === 'fixed') {
+              const comm = state.commitments.find((c) => c.id === entry.id);
+              const label = comm ? `${comm.icon || ''} ${comm.name}`.trim() : 'Fixed';
+              const tooltip = `${label} (${DAY_NAMES[day]} ${startFull} – ${endFull})`;
+              cellClass = 'bg-slate-100/80 hover:bg-slate-200/70';
+              cellContent = `
+                <div class="w-full h-full px-1 py-0.5 flex items-center min-w-0">
+                  <span
+                    title="${escapeHtml(tooltip)}"
+                    class="event-pill w-full text-[11px] leading-tight font-medium text-slate-700 bg-slate-200/80 border border-slate-300/70 rounded px-1.5 py-0.5"
+                  >
+                    ${escapeHtml(label)}
+                  </span>
+                </div>
+              `;
+            } else if (entry.type === 'aim') {
+              const aim = state.aims.find((a) => a.id === entry.id);
+              if (aim) {
+                const color = AIM_COLORS[aim.colorIndex % AIM_COLORS.length];
+                const tooltip = `${aim.title} (${DAY_NAMES[day]} ${startFull} – ${endFull})`;
+                cellClass = 'bg-white';
+                cellContent = `
+                  <div class="w-full h-full px-0.5 py-0.5 flex items-center min-w-0">
+                    <span
+                      title="${escapeHtml(tooltip)}"
+                      class="event-pill w-full text-[11px] leading-tight font-semibold text-white ${color.bg} rounded px-1.5 py-0.5 shadow-sm"
+                    >
+                      ${escapeHtml(aim.title)}
+                    </span>
+                  </div>
+                `;
+              }
+            }
+          }
+
+          const borderRight = day < 6 ? 'border-r border-slate-100' : '';
+          html += `
+            <div
+              data-key="${key}"
+              onmousedown="handleSlotMouseDown(event, '${key}')"
+              onmouseenter="handleSlotMouseEnter('${key}')"
+              ontouchstart="handleSlotTouchStart(event, '${key}')"
+              class="cal-cell h-7 ${borderRight} ${cellClass} cursor-pointer transition-colors relative"
+            >
+              ${cellContent}
+            </div>
+          `;
+        }
+
+        html += `</div>`;
+      }
+
+      grid.innerHTML = html;
+
+      // Update daily totals (0.5h per slot)
+      for (let d = 0; d < 7; d++) {
+        document.getElementById(`day-total-${d}`).textContent = formatHours(daySlots[d] * 0.5);
+      }
+    }
+
+    function renderTimerAimSelect() {
+      const select = document.getElementById('timer-aim-select');
+      const currentVal = select.value;
+      const activeAims = state.aims.filter((a) => !a.parked);
+
+      if (activeAims.length === 0) {
+        select.innerHTML = `<option value="">General Focus Session</option>`;
+      } else {
+        select.innerHTML = activeAims
+          .map((a) => `<option value="${a.id}">${escapeHtml(a.title)}</option>`)
+          .join('') + `<option value="">General Focus Session</option>`;
+        if (currentVal && activeAims.some((a) => a.id === currentVal)) {
+          select.value = currentVal;
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // INTERACTIONS: HEADER, STEPS, BRUSHES, AIMS
+    // -----------------------------------------------------------------------
+    function setSeason(months) {
+      state.seasonMonths = months;
+      saveState();
+      renderHeaderAndBudget();
+    }
+
+    function updateBasics() {
+      const sleep = Math.max(0, Math.min(120, Number(document.getElementById('input-sleep').value) || 0));
+      const eating = Math.max(0, Math.min(60, Number(document.getElementById('input-eating').value) || 0));
+      state.sleepHours = sleep;
+      state.eatingHours = eating;
+      saveState();
+      renderHeaderAndBudget();
+    }
+
+    function setStep(num) {
+      state.activeStep = num;
+      saveState();
+      renderSteps();
+    }
+
+    function selectBrush(type, id) {
+      activeBrush = { type, id };
+      renderBrushes();
+      renderAims();
+    }
+
+    function addCustomCommitment(e) {
+      e.preventDefault();
+      const input = document.getElementById('input-custom-commitment');
+      const name = input.value.trim();
+      if (!name) return;
+
+      const id = 'fixed_' + Date.now();
+      state.commitments.push({ id, name, icon: '📌', isDefault: false });
+      activeBrush = { type: 'fixed', id };
+      input.value = '';
+      saveState();
+      renderBrushes();
+      showToast(`Added "${name}" commitment`);
+    }
+
+    function deleteCommitment(id) {
+      state.commitments = state.commitments.filter((c) => c.id !== id);
+      Object.keys(state.calendar).forEach((key) => {
+        if (state.calendar[key].type === 'fixed' && state.calendar[key].id === id) {
+          delete state.calendar[key];
+        }
+      });
+      if (activeBrush.type === 'fixed' && activeBrush.id === id) {
+        activeBrush = { type: 'fixed', id: state.commitments[0].id };
+      }
+      saveState();
+      renderAll();
+    }
+
+    function toggleAddAimForm() {
+      const form = document.getElementById('add-aim-form');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) {
+        document.getElementById('aim-title').focus();
+      }
+    }
+
+    function selectAimColor(idx) {
+      selectedAimColorIndex = idx;
+      renderAims();
+    }
+
+    function addAim(e) {
+      e.preventDefault();
+      const title = document.getElementById('aim-title').value.trim();
+      const targetHours = Math.max(0.5, Number(document.getElementById('aim-hours').value) || 5);
+      const bottleneck = document.getElementById('aim-bottleneck').value.trim();
+      if (!title) return;
+
+      const id = 'aim_' + Date.now();
+      state.aims.push({
+        id,
+        title,
+        colorIndex: selectedAimColorIndex,
+        targetHours,
+        bottleneck,
+        parked: false,
+      });
+
+      selectedAimColorIndex = (selectedAimColorIndex + 1) % AIM_COLORS.length;
+      activeBrush = { type: 'aim', id };
+
+      document.getElementById('aim-title').value = '';
+      document.getElementById('aim-hours').value = '10';
+      document.getElementById('aim-bottleneck').value = '';
+      document.getElementById('add-aim-form').classList.add('hidden');
+
+      saveState();
+      renderAll();
+      showToast(`Added aim "${title}" — ready to paint!`);
+    }
+
+    function updateAimBottleneck(id, value) {
+      const aim = state.aims.find((a) => a.id === id);
+      if (aim) {
+        aim.bottleneck = value;
+        saveState();
+      }
+    }
+
+    function parkAim(id) {
+      const aim = state.aims.find((a) => a.id === id);
+      if (!aim) return;
+      aim.parked = true;
+
+      Object.keys(state.calendar).forEach((key) => {
+        if (state.calendar[key].type === 'aim' && state.calendar[key].id === id) {
+          delete state.calendar[key];
+        }
+      });
+
+      if (activeBrush.type === 'aim' && activeBrush.id === id) {
+        activeBrush = { type: 'fixed', id: state.commitments[0].id };
+      }
+
+      saveState();
+      renderAll();
+      showToast(`Parked "${aim.title}" for this season`);
+    }
+
+    function restoreAim(id) {
+      const aim = state.aims.find((a) => a.id === id);
+      if (!aim) return;
+      aim.parked = false;
+      saveState();
+      renderAll();
+      showToast(`Restored "${aim.title}"`);
+    }
+
+    function deleteAimPermanently(id) {
+      state.aims = state.aims.filter((a) => a.id !== id);
+      saveState();
+      renderAll();
+    }
+
+    // -----------------------------------------------------------------------
+    // INTERACTIONS: CALENDAR PAINTING (MOUSE & TOUCH)
+    // -----------------------------------------------------------------------
+    function applyBrushToSlot(key, mode) {
+      if (mode === 'erase' || activeBrush.type === 'eraser') {
+        delete state.calendar[key];
+      } else {
+        state.calendar[key] = { type: activeBrush.type, id: activeBrush.id };
+      }
+      saveState();
+      renderCalendar();
+      renderHeaderAndBudget();
+      renderAims();
+    }
+
+    function handleSlotMouseDown(e, key) {
+      e.preventDefault();
+      isDragging = true;
+      const existing = state.calendar[key];
+      if (
+        activeBrush.type === 'eraser' ||
+        (existing && existing.type === activeBrush.type && existing.id === activeBrush.id)
+      ) {
+        dragMode = 'erase';
+      } else {
+        dragMode = 'paint';
+      }
+      applyBrushToSlot(key, dragMode);
+    }
+
+    function handleSlotMouseEnter(key) {
+      if (!isDragging) return;
+      applyBrushToSlot(key, dragMode);
+    }
+
+    function handleSlotTouchStart(e, key) {
+      const existing = state.calendar[key];
+      if (
+        activeBrush.type === 'eraser' ||
+        (existing && existing.type === activeBrush.type && existing.id === activeBrush.id)
+      ) {
+        applyBrushToSlot(key, 'erase');
+      } else {
+        applyBrushToSlot(key, 'paint');
+      }
+    }
+
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+
+    // -----------------------------------------------------------------------
+    // + ADD TIME BLOCK MODAL (EXACT 30-MIN SCHEDULER)
+    // -----------------------------------------------------------------------
+    function openTimeBlockModal() {
+      const activitySelect = document.getElementById('tb-activity');
+      const activeAims = state.aims.filter((a) => !a.parked);
+
+      let optionsHtml = '';
+      if (activeAims.length > 0) {
+        optionsHtml += `<optgroup label="Seasonal Aims">`;
+        activeAims.forEach((a) => {
+          optionsHtml += `<option value="aim:${a.id}">${escapeHtml(a.title)}</option>`;
+        });
+        optionsHtml += `</optgroup>`;
+      }
+      optionsHtml += `<optgroup label="Fixed Commitments">`;
+      state.commitments.forEach((c) => {
+        optionsHtml += `<option value="fixed:${c.id}">${c.icon || ''} ${escapeHtml(c.name)}</option>`;
+      });
+      optionsHtml += `</optgroup>`;
+      activitySelect.innerHTML = optionsHtml;
+
+      // Pre-select current active brush if applicable
+      if (activeBrush.type !== 'eraser') {
+        const val = `${activeBrush.type}:${activeBrush.id}`;
+        if ([...activitySelect.options].some((o) => o.value === val)) {
+          activitySelect.value = val;
+        }
+      }
+
+      // Render Day Checkboxes
+      const daysContainer = document.getElementById('tb-days-container');
+      daysContainer.innerHTML = DAY_NAMES.map((name, idx) => `
+        <label class="cursor-pointer">
+          <input type="checkbox" name="tb-day" value="${idx}" class="peer hidden" ${idx === 0 ? 'checked' : ''} />
+          <span class="block text-center py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-600 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-slate-900 transition-all">
+            ${name}
+          </span>
+        </label>
+      `).join('');
+
+      // Populate Start Time (6:00 AM to 10:30 PM -> slots 0..33)
+      const startSelect = document.getElementById('tb-start');
+      let startHtml = '';
+      for (let s = 0; s < TOTAL_SLOTS; s++) {
+        startHtml += `<option value="${s}">${formatSlotTime(s, false)}</option>`;
+      }
+      startSelect.innerHTML = startHtml;
+      startSelect.value = '1'; // Default to 6:30 AM to showcase 30-min flexibility
+
+      syncEndTimeOptions();
+      document.getElementById('tb-end').value = '3'; // Default to 7:30 AM
+
+      document.getElementById('tb-error').classList.add('hidden');
+      const modal = document.getElementById('timeblock-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function syncEndTimeOptions() {
+      const startSlot = Number(document.getElementById('tb-start').value);
+      const endSelect = document.getElementById('tb-end');
+      const prevEnd = Number(endSelect.value);
+
+      let endHtml = '';
+      for (let s = startSlot + 1; s <= TOTAL_SLOTS; s++) {
+        endHtml += `<option value="${s}">${formatSlotTime(s, false)}</option>`;
+      }
+      endSelect.innerHTML = endHtml;
+
+      if (prevEnd > startSlot && prevEnd <= TOTAL_SLOTS) {
+        endSelect.value = String(prevEnd);
+      } else {
+        endSelect.value = String(Math.min(TOTAL_SLOTS, startSlot + 2));
+      }
+    }
+
+    function selectDayPreset(preset) {
+      const checkboxes = document.querySelectorAll('input[name="tb-day"]');
+      checkboxes.forEach((cb) => {
+        const d = Number(cb.value);
+        if (preset === 'weekdays') cb.checked = d >= 0 && d <= 4;
+        else if (preset === 'weekend') cb.checked = d === 5 || d === 6;
+        else if (preset === 'all') cb.checked = true;
+      });
+    }
+
+    function closeTimeBlockModal() {
+      const modal = document.getElementById('timeblock-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function submitTimeBlock(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('tb-error');
+      const selectedDays = [...document.querySelectorAll('input[name="tb-day"]:checked')].map((cb) => Number(cb.value));
+
+      if (selectedDays.length === 0) {
+        errEl.textContent = 'Please select at least one day.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const [type, id] = document.getElementById('tb-activity').value.split(':');
+      const startSlot = Number(document.getElementById('tb-start').value);
+      const endSlot = Number(document.getElementById('tb-end').value);
+
+      if (endSlot <= startSlot) {
+        errEl.textContent = 'End time must be after start time.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      selectedDays.forEach((day) => {
+        for (let s = startSlot; s < endSlot; s++) {
+          state.calendar[`${day}-${s}`] = { type, id };
+        }
+      });
+
+      saveState();
+      closeTimeBlockModal();
+      renderAll();
+      showToast(`Scheduled ${formatSlotTime(startSlot)} – ${formatSlotTime(endSlot)} on ${selectedDays.length} day(s)`);
+    }
+
+    // -----------------------------------------------------------------------
+    // FOCUS TIMER (STEP 6)
+    // -----------------------------------------------------------------------
+    function setTimerPreset(minutes) {
+      if (isTimerRunning) toggleTimer();
+      timerDurationSec = minutes * 60;
+      timerRemainingSec = timerDurationSec;
+      updateTimerDisplay();
+      document.getElementById('timer-status').textContent = `Set to ${minutes} minutes`;
+    }
+
+    function setCustomTimer() {
+      const val = Number(document.getElementById('timer-custom-min').value);
+      if (val >= 1 && val <= 240) {
+        setTimerPreset(val);
+      }
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById('btn-timer-toggle');
+      const status = document.getElementById('timer-status');
+
+      if (isTimerRunning) {
+        clearInterval(timerInterval);
+        isTimerRunning = false;
+        btn.textContent = 'Resume Focus';
+        btn.className = 'flex-1 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors';
+        status.textContent = 'Paused';
+      } else {
+        if (timerRemainingSec <= 0) timerRemainingSec = timerDurationSec;
+        isTimerRunning = true;
+        btn.textContent = 'Pause';
+        btn.className = 'flex-1 py-2 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-colors';
+        status.textContent = 'Deep focus in progress...';
+
+        timerInterval = setInterval(() => {
+          timerRemainingSec--;
+          updateTimerDisplay();
+          if (timerRemainingSec <= 0) {
+            clearInterval(timerInterval);
+            isTimerRunning = false;
+            state.focusSessions++;
+            saveState();
+            document.getElementById('timer-sessions-count').textContent = state.focusSessions;
+            btn.textContent = 'Start Focus';
+            btn.className = 'flex-1 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors';
+            status.textContent = 'Session complete! Great work.';
+            playCompletionChime();
+            showToast('Focus session completed! 🎉');
+          }
+        }, 1000);
+      }
+    }
+
+    function resetTimer() {
+      if (isTimerRunning) {
+        clearInterval(timerInterval);
+        isTimerRunning = false;
+      }
+      timerRemainingSec = timerDurationSec;
+      updateTimerDisplay();
+      const btn = document.getElementById('btn-timer-toggle');
+      btn.textContent = 'Start Focus';
+      btn.className = 'flex-1 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors';
+      document.getElementById('timer-status').textContent = 'Ready to execute';
+    }
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(timerRemainingSec / 60);
+      const secs = timerRemainingSec % 60;
+      document.getElementById('timer-display').textContent =
+        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function playCompletionChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.8);
+      } catch (e) {
+        // Ignore if audio context is restricted
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // IMPORT / EXPORT / CLEAR / EXAMPLE WEEK
+    // -----------------------------------------------------------------------
+    function exportJSON() {
+      try {
+        const dataStr = JSON.stringify(state, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `168-hour-plan-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Exported plan to JSON');
+      } catch (err) {
+        showToast('Failed to export JSON');
+      }
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (typeof parsed !== 'object' || !parsed) throw new Error('Invalid JSON');
+          state = { ...state, ...parsed };
+          saveState();
+          renderAll();
+          showToast('Imported plan successfully');
+        } catch (err) {
+          showToast('Invalid JSON file');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function openClearModal() {
+      const modal = document.getElementById('clear-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeClearModal() {
+      const modal = document.getElementById('clear-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmClearWeek() {
+      state.calendar = {};
+      saveState();
+      closeClearModal();
+      renderAll();
+      showToast('Weekly calendar cleared');
+    }
+
+    function loadExampleWeek() {
+      const aim1Id = 'aim_ex_1';
+      const aim2Id = 'aim_ex_2';
+      const aim3Id = 'aim_ex_3';
+
+      state = {
+        sleepHours: 56,
+        eatingHours: 12,
+        seasonMonths: 3,
+        activeStep: 3,
+        commitments: [...DEFAULT_COMMITMENTS],
+        aims: [
+          {
+            id: aim1Id,
+            title: 'Achieve 500 subscribers on YouTube',
+            colorIndex: 0,
+            targetHours: 8,
+            bottleneck: 'Publish 1 high-retention video every week without over-editing',
+            parked: false,
+          },
+          {
+            id: aim2Id,
+            title: 'Half-Marathon Prep',
+            colorIndex: 1,
+            targetHours: 4.5,
+            bottleneck: 'Never miss Tuesday/Thursday 6:30 AM morning runs',
+            parked: false,
+          },
+          {
+            id: aim3Id,
+            title: 'Learn Spanish',
+            colorIndex: 2,
+            targetHours: 5,
+            bottleneck: 'Parked to protect focus on YouTube & Running',
+            parked: true,
+          },
+        ],
+        calendar: {},
+        focusSessions: state.focusSessions || 0,
+      };
+
+      // Helper to fill slot range [startSlot, endSlot)
+      const fill = (days, startSlot, endSlot, type, id) => {
+        days.forEach((d) => {
+          for (let s = startSlot; s < endSlot; s++) {
+            state.calendar[`${d}-${s}`] = { type, id };
+          }
+        });
+      };
+
+      // Mon-Fri: Commute 8:30-9:00 AM (slot 5), Work 9:00 AM-5:00 PM (slots 6..22)
+      fill([0, 1, 2, 3, 4], 5, 6, 'fixed', 'commute');
+      fill([0, 1, 2, 3, 4], 6, 22, 'fixed', 'work');
+
+      // Mon/Wed/Fri: Workout 6:30-7:30 AM (slots 1..3)
+      fill([0, 2, 4], 1, 3, 'fixed', 'workout');
+
+      // Tue/Thu: Half-Marathon Prep 6:30-7:30 AM (slots 1..3) + Sat 7:00-8:30 AM (slots 2..5) + Sun 7:00-8:00 AM (slots 2..4) = 4.5h
+      fill([1, 3], 1, 3, 'aim', aim2Id);
+      fill([5], 2, 5, 'aim', aim2Id);
+      fill([6], 2, 4, 'aim', aim2Id);
+
+      // YouTube Aim: Mon/Tue/Wed/Thu 6:30-8:00 PM (slots 25..28 = 1.5h x 4 = 6h) + Sat 9:30-11:30 AM (slots 7..11 = 2h) = 8h
+      fill([0, 1, 2, 3], 25, 28, 'aim', aim1Id);
+      fill([5], 7, 11, 'aim', aim1Id);
+
+      // Family/Friends: Fri 7:00-9:00 PM (slots 26..30), Sun 2:00-4:00 PM (slots 16..20)
+      fill([4], 26, 30, 'fixed', 'family');
+      fill([6], 16, 20, 'fixed', 'family');
+
+      activeBrush = { type: 'aim', id: aim1Id };
+      saveState();
+      renderAll();
+      showToast('Loaded Example Week with 30-min blocks!');
+    }
+
+    // -----------------------------------------------------------------------
+    // UTILITIES
+    // -----------------------------------------------------------------------
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2600);
+    }
+
+    window.onload = function () {
+      loadState();
+      renderAll();
+      updateTimerDisplay();
+    };
+  </script>
+</body>
+</html>
